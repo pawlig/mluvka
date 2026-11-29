@@ -11,6 +11,7 @@ import {
 import { useSharing } from "./sdileni/controller";
 import { SharingArea, SharingControls, ScreenIcon, MluvkaIcon } from "./sdileni/Sdileni";
 import { AudioEngine } from "./audio";
+import { isNative, NativeAudioEngine, NativeSocket } from "./native";
 import { audioDiagnostics, audioWebsocket } from "./audio-diagnostics";
 import {
   Avatar,
@@ -256,7 +257,7 @@ function AppContent({
   const [uploadToken, setUploadToken] = useState("");
   const [mobile, setMobile] = useState("channels");
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
-  const ws = useRef<WebSocket | undefined>(undefined);
+  const ws = useRef<WebSocket | NativeSocket | undefined>(undefined);
   const sharing = useSharing((data) => {
     if (ws.current?.readyState === WebSocket.OPEN) ws.current.send(JSON.stringify(data));
   });
@@ -264,7 +265,7 @@ function AppContent({
   const settingsRef = useRef(settings);
   const levelTime = useRef(0);
   const chatEnd = useRef<HTMLDivElement>(null);
-  const engine = useRef<AudioEngine | undefined>(undefined);
+  const engine = useRef<AudioEngine | NativeAudioEngine | undefined>(undefined);
   const peerTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
@@ -274,7 +275,7 @@ function AppContent({
       ws.current.send(JSON.stringify(data));
   };
   if (!engine.current)
-    engine.current = new AudioEngine(
+    engine.current = new (isNative ? NativeAudioEngine : AudioEngine)(
       settings,
       (rms, active) => {
         if (performance.now() - levelTime.current > 80) {
@@ -451,6 +452,7 @@ function AppContent({
   }, [login.nickname]);
 
   async function refreshDevices() {
+    if (isNative) return;
     try {
       setDevices(await navigator.mediaDevices.enumerateDevices());
     } catch {
@@ -651,7 +653,7 @@ function AppContent({
       });
     await audio.prepareTransport();
     if (token !== generation.current || !wanted.current) return;
-    const socket = new WebSocket(
+    const socket = new (isNative ? NativeSocket : WebSocket)(
       `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`,
     );
     ws.current = socket;
@@ -702,7 +704,7 @@ function AppContent({
         }),
       );
     };
-    socket.onmessage = ({ data }) => {
+    socket.onmessage = ({ data }: { data: string | ArrayBuffer }) => {
       if (ws.current !== socket) return;
       lastMessage.current = Date.now();
       if (data instanceof ArrayBuffer) {
@@ -1240,6 +1242,7 @@ function AppContent({
     setText("");
   }
   async function toggleTest() {
+    if (isNative) return;
     try {
       if (!audio.context) await audio.start();
       audio.test(!testing);
@@ -2207,6 +2210,7 @@ function AppContent({
               </div>
               <button
                 className={`secondary test-button ${testing ? "active" : ""}`}
+                disabled={isNative}
                 onClick={toggleTest}
               >
                 <Icon name="mic" size={17} />
@@ -2292,6 +2296,7 @@ function AppContent({
               <label>
                 Mikrofon
                 <select
+                  disabled={isNative}
                   value={settings.input}
                   onChange={(e) => change("input", e.target.value)}
                 >
@@ -2314,6 +2319,7 @@ function AppContent({
                 <label>
                   Zvukový výstup
                   <select
+                    disabled={isNative}
                     value={settings.output}
                     onChange={(e) => change("output", e.target.value)}
                   >

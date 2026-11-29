@@ -5,3 +5,8 @@ dist/
 .env
 *.log
 /tmp-ts3/
+.tmp/
+ios/App/App/public/
+ios/App/App/capacitor.config.json
+ios/App/App/config.xml
+ios/DerivedData/
