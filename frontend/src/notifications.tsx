@@ -28,7 +28,7 @@ export function readNotificationTarget(): NotificationTarget | undefined {
   }
 }
 export function useNotifications(
-  audio: AudioEngine,
+  audio: Pick<AudioEngine, "notify">,
   settings: Settings,
   view: {
     thread: string;

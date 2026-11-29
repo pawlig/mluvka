@@ -35,6 +35,10 @@ Nahrané obrázky mají veřejnou náhodnou URL sdílenou do TS chatu, kdokoli s
 otevřít. Výchozí uchování je 7 dní; při vyčerpání kapacity zmizí nejstarší soubory i dříve.
 Kopie již uložená v cache příjemce může přežít smazání na serveru. Chat není archiv.
 
+## iPhone aplikace
+
+Prototyp nativního obalu pro hovor při zamčeném displeji: [instalace přes Xcode zdarma a test na iPhonu](docs/ios.md).
+
 ## Na mobilu / instalace na plochu
 
 - **iPhone:** otevřete Mluvku v **Safari → Sdílet → Přidat na plochu**. Nápovědu na přihlášení
