@@ -1,106 +1,153 @@
-# Ověření iOS prototypu — 29. 11. 2026, práce 2178
+# Ověření iOS prototypu — 29. 11. 2026, navázání práce 2178
 
-**Nehotovo podle celé přejímky:** implementace je připravená, ale sandbox zabránil
-instalaci požadovaných balíčků, úplnému Xcode buildu, běhu simulátoru a E2E.
-Bez těchto kroků nelze tvrdit, že hovor na iPhonu funguje při zamčení.
+Vady navázání jsou opravené: nativní návrat do popředí zachovává živý socket,
+šablona byla porovnána s CLI 8.6.3 a do gitu je přidaný `Package.resolved`.
+E2E, prohlížečový runtime a hovor na skutečném iPhonu zůstávají neověřené.
 
 ## Výsledky předepsaných kontrol
 
-1. `npm run build` — **PASS**, TypeScript + Vite 8.3.5, poslední build 178 ms.
-   Běžel s původními frontend závislostmi a lokálně dostupným Capacitor core **8.5.2**,
-   nikoli požadovaným 8.6.3. Výstup: `.tmp/build-final.log`.
+1. `npm run build` — **PASS**, exit **0**, TypeScript + Vite 8.3.5, build 367 ms.
+   Ověřeno prováděčem tohoto navázání 29. 11. 2026 s nainstalovanými
+   Capacitor core/ios/cli **8.6.3**. Výstup `.tmp/ios-navazani-build.log`.
    Vite hlásí externalizaci `node:module` z existujícího `libopus-wasm`.
-2. `MLUVKA_URL=https://example.invalid npx --no-install cap sync ios` — **BLOCKED**,
-   CLI není nainstalované; npm se pokusilo hledat `cap` a skončilo `ENOTFOUND registry.npmjs.org`.
-   Výstup: `.tmp/cap-sync-required.log`.
-   Náhradní kontrola přes již dostupné CLI **8.5.2**:
-   `MLUVKA_URL=https://example.invalid node /Users/paveldvorak/gameroot/marchbound/node_modules/@capacitor/cli/bin/capacitor sync ios`
-   — **PASS**, `Sync finished in 0.04s`, `.tmp/cap-sync-local.log`.
-   iOS projekt vychází z SPM šablony CLI 8.5.2; `npx cap add ios` ve verzi 8.6.3 neproběhlo.
-   Po této kontrole byl `CapApp-SPM/Package.swift` nastaven na přesnou verzi **8.6.3**.
-   Synchronizace 8.6.3 musí být opakována po skutečném `npm ci`.
+2. `MLUVKA_URL=https://example.invalid npx cap sync ios` — **PASS**.
+   Ověřil orchestrátor mimo sandbox **29. 11. 2026**, podle předávky k tomuto
+   navázání. Použil CLI **8.6.3** po úspěšném `npm ci`; nejde o původní náhradní
+   synchronizaci přes CLI 8.5.2. V tomto navázání nebylo třeba sync opakovat.
 3. `xcodebuild -project ios/App/App.xcodeproj -scheme App -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/mluvka-ios-dd build`
-   — **BLOCKED**, exit **74**, `Could not resolve package dependencies: You don’t have permission to save the file “ManifestLoading” in the folder “manifests”`.
-   Současně CoreSimulator vrací `Connection refused`. Výstup: `.tmp/xcodebuild.log`.
-   `BUILD SUCCEEDED` nenastalo; swift-opus 0.0.2 se v tomto běhu nepodařilo stáhnout/sestavit.
-   Balík nebyl nahrazen jiným.
-4. `xcrun simctl boot 'iPhone 17'`, `xcrun simctl install booted /tmp/mluvka-ios-dd/Build/Products/Debug-iphonesimulator/App.app`,
-   `xcrun simctl launch booted io.github.pawlig.mluvka` — všechny **BLOCKED**,
-   `Unable to locate device set / CoreSimulatorService connection became invalid`.
-   Logy `.tmp/sim-{boot,install,launch}.log`. Běh procesu po 10 sekundách nemohl být ověřen.
-5. `npm run e2e` — **FAIL prostředí**, nejprve chyběl `tmp-ts3`.
-   Po vytvoření adresáře a použití dostupné fixture přes
-   `TS3_DIR=/Users/paveldvorak/gameroot/mluvka/tmp-ts3/teamspeak3-server_mac npm run e2e`
-   oba transporty končí `connect EPERM 127.0.0.1:10011`; exitCode Opus **1**, PCM **1**.
-   Čisté `vyvoj` bylo rozbaleno pomocí `git archive vyvoj | tar -x -C /tmp/mluvka-clean-vyvoj`
-   bez změny větví, stash nebo merge. Se stejnou fixture, Node 26.11.0 a oddělenými porty
-   9989/10013/30035 oba transporty stejně končí `connect EPERM 127.0.0.1:10013`, exitCode **1/1**.
+   — **PASS**, `** BUILD SUCCEEDED **`. Ověřil orchestrátor mimo sandbox
+   **29. 11. 2026**, podle předávky. Swift-opus **0.0.2** se stáhl i sestavil;
+   byl použit původně požadovaný balík. Prováděč navázání tento build neopakoval.
+4. Instalace přes `xcrun simctl install`, spuštění přes
+   `xcrun simctl launch … io.github.pawlig.mluvka` a kontrola procesu po **10 s**
+   — **PASS** na simulátoru **iOS 27**. Ověřil orchestrátor mimo sandbox
+   **29. 11. 2026**, podle předávky; v tomto navázání se neopakovalo.
+   Tato kontrola nepotvrzuje zvuk ani chování zamčení na fyzickém iPhonu.
+5. `npm run e2e` — **NEOVĚŘENO prostředím**. Poslední běh práce 2178
+   s dostupnou TS3 fixture skončil v sandboxu `connect EPERM 127.0.0.1:10011`,
+   Opus i PCM exit **1**. Čisté `vyvoj` z `git archive vyvoj` skončilo stejně
+   na odděleném portu 10013, Opus i PCM exit **1**.
    Logy `.tmp/e2e-ios-fixtures.log` a `.tmp/e2e-vyvoj-fixtures.log`.
-   Regresní závěr o webu proto nelze potvrdit běhovým E2E.
-6. `plutil -p ios/App/App/Info.plist` — **PASS**:
-   `NSMicrophoneUsageDescription => Mluvka potřebuje mikrofon pro hovor.`,
-   `UIBackgroundModes => [audio]`, bez `voip`. Výstup `.tmp/plist.log`.
-   `plutil -lint ios/App/App/Info.plist ios/App/App.xcodeproj/project.pbxproj` — oba **OK**.
+   V tomto navázání se E2E nespouštělo; nelze tvrdit úspěšnou běhovou regresi webu.
+6. `Info.plist` obsahuje `NSMicrophoneUsageDescription` s textem pro Mluvku
+   a `UIBackgroundModes: [audio]`, bez `voip`. Kontrola proti plist nové šablony
+   potvrdila, že všechny její ostatní klíče a hodnoty jsou shodné.
 7. `git branch --show-current` — **ios**;
    `git config user.email` — **125659834+pawlig@users.noreply.github.com**.
-   `git log --format='%ae %s' vyvoj..ios` — prázdné, zatím žádný nový commit.
-   Podle pokynu commit provede spouštěč; zpráva je v `.tmp/commit-zprava.txt`.
+   `git ls-files ios | grep Package.resolved` vypisuje
+   `ios/App/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`.
+   Soubor připíná `capacitor-swift-pm` **8.6.3** a `swift-opus` **0.0.2**.
+   `package-lock.json` z commitu `acb6a12` nebyl změněn:
+   `git hash-object package-lock.json` — `662ff3d69d2a4dfe6d0b4a0b3f82cddb7170f596`.
+   Úspěšné `npm ci` a doplnění integrity `xcode` provedl orchestrátor v `acb6a12`.
 
-## Další provedené kontroly
+## Návrat z pozadí a zavírání socketu
 
-- Počáteční `npm install --save-exact @capacitor/core@8.6.3 @capacitor/ios@8.6.3`
-  selhalo na DNS (`ENOTFOUND`). Offline pokus potvrdil chybějící tarball iOS 8.6.3.
-  Root `package.json` a lock obsahují core/ios/cli **8.6.3**. Lock byl sestaven z cache
-  registru a lokálních lock metadat; manifest xcode 4.0.0 zkontrolován proti
-  [oficiálnímu tagu Apache](https://github.com/apache/cordova-node-xcode/blob/rel/4.0.0/package.json).
-  U xcode 4.0.0 chybí registry integrity hash; doplní jej skutečná online instalace.
-  `npm install --offline --package-lock-only --ignore-scripts --cache /tmp/mluvka-npm-cache`
-  i `npm ci --offline --ignore-scripts --dry-run --cache /tmp/mluvka-npm-cache` — **PASS**,
-  strukturální shoda locku s manifestem. Dry-run není instalace ani build 8.6.3.
-  Žádná původní uzamčená verze závislosti webu se nezměnila.
-- `xcrun swiftc -module-cache-path /tmp/mluvka-swift-cache ios/App/App/MluvkaNative/VoicePipeline.swift ios/Tests/VoicePipelineTests.swift -o /tmp/mluvka-voice-tests && /tmp/mluvka-voice-tests`
-  — **PASS**: rámcování, RMS/gain, pending a fade, mute, PTT, VAD historie/hangover,
-  deafen, sekvence/wraparound, validace paketu, prebuffer/overflow/underflow a capture budget.
-- `xcrun swiftc -typecheck -target arm64-apple-ios15.0 -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" -module-cache-path /tmp/mluvka-swift-cache -I .tmp/Copus -import-objc-header ios/App/App/App-Bridging-Header.h ios/App/App/MluvkaNative/{VoicePipeline,OpusCodec,NativeCall}.swift`
-  — **PASS** s varováním deprecated `.allowBluetooth` (požadovaná volba).
-  `.tmp/Copus/module.modulemap` odkazuje na lokální Homebrew Opus hlavičky.
-  To ověřuje Swift API jádra proti iOS SDK, **ne** stažení/build swift-opus,
-  linkování aplikace, plugin nebo běh na zařízení.
-- `xcrun clang -fmodules -fmodules-cache-path=/tmp/mluvka-clang-cache -I .tmp/Copus -target arm64-apple-ios15.0 -isysroot "$(xcrun --sdk iphoneos --show-sdk-path)" -fsyntax-only ios/App/App/MluvkaNative/OpusControl.m`
-  — **PASS** se stejnými lokálními Opus hlavičkami.
-- Xcode projekt byl parsován knihovnou `xcode` a všechny odkazy na zdrojové soubory
-  byly ověřeny přes `existsSync`: **PASS**. Storyboard i SceneDelegate otevírají
-  `MainViewController`; registrace tedy platí i při programovém založení scény.
-- `git diff --check` — **PASS**. `git check-ignore` potvrzuje všechny čtyři
-  požadované cesty generovaných dat. Rust `src/` nemá změny.
+`git diff acb6a12 -- frontend/src/App.tsx` obsahuje jen větev `if (isNative)`
+v handleru `visible`: nastaví `lastMessage.current = Date.now()`, potom se stejně
+jako dříve zavolá `tryNow()`. Původní zavírání po 20 s při zviditelnění je
+ponecháno pro webovou cestu. Heartbeat interval včetně 20s kontroly se nezměnil.
 
-## Webová větev
+`node .tmp/ios-visible-regrese.cjs` — **PASS**, 96 kombinací native/web,
+visible/hidden, staré/čerstvé zprávy, požadovaného připojení a existence socketu.
+Ověřuje přímo tělo handleru z `App.tsx`, včetně zachování webového timeoutu,
+obnovy času v nativu a volání `audio.recover()` / `tryNow()`.
+Jde o izolovanou kontrolu handleru, nikoli prohlížeč nebo test skutečného telefonu.
 
-`git diff -- frontend/src/App.tsx` je uložen v `.tmp/web-path.diff`.
-Rozhodující změny jsou:
+Kontrola WS části `NativeCall.swift` potvrdila:
 
-```diff
--    engine.current = new AudioEngine(
-+    engine.current = new (isNative ? NativeAudioEngine : AudioEngine)(
--    const socket = new WebSocket(
-+    const socket = new (isNative ? NativeSocket : WebSocket)(
+- `receive` při `.failure` volá `fail` (ř. 114); `fail` posílá `emit("close", …)`
+  s kódem a důvodem (ř. 155), po události `error`.
+- Delegate `didCloseWith` při zavření serverem přímo posílá `emit("close", …)`
+  (ř. 145). Kontrola totožnosti socketu brání dvojímu ukončení i starým událostem.
+- `NativeSocket` převádí událost `close` na `finish()` a následné `onclose`.
+  Nativní kód ani adaptér nevyžadovaly změnu. Toto byla kontrola kódu, bez
+  vyvolávání skutečné síťové chyby nebo zavření serverem za běhu.
+
+## Porovnání šablony Capacitor 8.6.3
+
+V `/tmp/cap-sablona` vzniklo prázdné `package.json`, symlink `node_modules` do
+pracovního stromu, `dist/index.html` a `capacitor.config.json` s
+`appId: io.github.pawlig.mluvka`, `appName: Mluvka`, `webDir: dist`.
+`PATH=/opt/homebrew/bin:$PATH npx --no-install cap add ios` — **PASS**, exit **0**,
+`[success] ios platform added!`. Verze lokálního CLI ověřena jako **8.6.3**.
+
+Požadované `diff -ru --brief /tmp/cap-sablona/ios ios` na macOS BSD diff
+končí exit **2**, `error: conflicting output format options.` (`-u` a `--brief`).
+Stručný ekvivalent `diff -rq /tmp/cap-sablona/ios ios` končí očekávaným exit **1**
+a dává tento úplný výpis (`.tmp/ios-sablona-8.6.3-brief.txt`):
+
+```text
+Only in ios/App/App: App-Bridging-Header.h
+Files /tmp/cap-sablona/ios/App/App/Base.lproj/Main.storyboard and ios/App/App/Base.lproj/Main.storyboard differ
+Files /tmp/cap-sablona/ios/App/App/Info.plist and ios/App/App/Info.plist differ
+Only in ios/App/App: MainViewController.swift
+Only in ios/App/App: MluvkaNative
+Files /tmp/cap-sablona/ios/App/App/SceneDelegate.swift and ios/App/App/SceneDelegate.swift differ
+Files /tmp/cap-sablona/ios/App/App/capacitor.config.json and ios/App/App/capacitor.config.json differ
+Only in ios/App/App/public: apple-touch-icon.png
+Only in ios/App/App/public: assets
+Only in ios/App/App/public: audio-worklet.js
+Only in ios/App/App/public: favicon.svg
+Only in ios/App/App/public: icons
+Files /tmp/cap-sablona/ios/App/App/public/index.html and ios/App/App/public/index.html differ
+Only in ios/App/App/public: licence
+Only in ios/App/App/public: manifest.webmanifest
+Only in ios/App/App/public: sounds
+Only in ios/App/App/public: sw.js
+Files /tmp/cap-sablona/ios/App/App.xcodeproj/project.pbxproj and ios/App/App.xcodeproj/project.pbxproj differ
+Only in ios/App/App.xcodeproj/project.xcworkspace/xcshareddata: swiftpm
+Only in ios/App/CapApp-SPM: .swiftpm
+Only in ios: Tests
 ```
 
-Ostatní změny App jsou union typy, anotace příchozí zprávy a pouze nativní
-vypnutí seznamu zařízení a testu mikrofonu. `notifications.tsx` má pouze změnu typu
-parametru na `Pick<AudioEngine, "notify">`. `audio.ts`, codec worker a PWA soubory jsou beze změn.
+Podrobný `diff -ru` po vynechání generovaných souborů byl zkontrolován celý
+(`.tmp/ios-sablona-8.6.3.diff`). **Ze šablony nebylo co přebírat**:
 
-`node --input-type=module -e 'import {Capacitor} from "@capacitor/core"; console.log(Capacitor.isNativePlatform())'`
-vrací **false** bez native bridge. **Prohlížečové ověření `isNative === false`
-neproběhlo**; sandbox odmítá lokální TCP a browser daemon. Postup
-[browser-test](</Users/paveldvorak/.codex/skills/browser-test/SKILL.md>) v listu
-[kdo-a-kde](</Users/paveldvorak/.codex/skills/browser-test/kdo-a-kde.md>) uvádí:
-„Codex v sandboxu `workspace-write` prohlížeč nespustí (porty, socket daemona)“.
-Přejímku prohlížeče je potřeba provést mimo tento sandbox.
+- Storyboard, SceneDelegate, Info.plist a Xcode projekt se liší pouze naší
+  registrací pluginu, mikrofonem/background audio, bridging headerem,
+  zdroji Swift/Objective-C, prázdným týmem a připojením Copus.
+- Zbývající rozdíly plist jsou odsazení; `LastSwiftUpdateCheck` / `LastUpgradeCheck`
+  mají po serializaci projektu stejnou číselnou hodnotu `920` místo `0920`.
+- `App-Bridging-Header.h`, `MainViewController.swift`, `MluvkaNative` a `Tests`
+  jsou naše soubory; `swiftpm/Package.resolved` je nově sledovaný lock SPM.
+- `capacitor.config.json`, obsah `public` a `.swiftpm` jsou generovaná data.
+  Nová šablona nemá vůči zachovanému základu projektu další věcnou změnu.
 
-## Co zbývá ověřit mimo sandbox
+## Čistá hlasová logika
 
-Skutečné `npm ci` s balíčky 8.6.3 a doplněním checksumu xcode, `cap sync`, úplný
-simulátorový i zařízení cílený build včetně swift-opus, instalace/launch/10s běh,
-prohlížečové E2E a fyzický iPhone. Postup dvouminutového zamčení, VAD/PTT,
-Bluetooth, Siri/GSM a obnovy po výpadku je v [ios.md](ios.md#test-na-skutečném-iphonu-pavel).
+`xcrun swiftc -module-cache-path /tmp/mluvka-swift-cache ios/App/App/MluvkaNative/VoicePipeline.swift ios/Tests/VoicePipelineTests.swift -o /tmp/mluvka-voice-tests && /tmp/mluvka-voice-tests`
+— **PASS** v tomto navázání: framing, RMS/gain, pending/fade, mute, PTT,
+VAD historie/hangover, deafen, sequence/wraparound, paket, jitter a capture budget.
+
+## Co zůstává neověřené
+
+Prohlížečové ověření `isNative === false` zůstává **NEOVĚŘENO prostředím**
+z původního běhu v sandboxu, stejně jako úplné E2E. Izolovaná kontrola handleru
+nepotvrzuje chování WebView při skutečném odemykání. Fyzický iPhone, zamčení,
+Bluetooth, Siri/GSM a výpadky sítě ověří Pavel podle [postupu testu](ios.md#test-na-skutečném-iphonu-pavel).
+
+## Přenos na main 28cae9d
+
+Rebase větve `ios` na `origin/main` (`28cae9d`) byl dokončen ve třech commitech
+s autorem `125659834+pawlig@users.noreply.github.com` a bez předpony `[CS/…]`.
+
+- `frontend/src/App.tsx`: v handleru `visible` ponechán `foregroundGrace` a
+  `setClock` z `main`, větev `if (isNative)` jen občerstvuje `lastMessage.current`.
+  Rozdíl proti `origin/main` obsahuje pouze import z `./native`, union typy
+  `ws`/`engine`, `new (isNative ? …)`, guardy `isNative` a anotaci `onmessage`.
+- `frontend/src/native.ts`: v `NativeAudioEngine` doplněny členy
+  `setCallActive`, `inputUnavailable`, `onInputUnavailable`, `onOutputBlocked`
+  (no-op, nikdy nevolán s `true`), `onPermissionHelp`, `resume` a
+  `retryMicrophone`; reakce na odepřený mikrofon z `audioStart()` i události
+  `audioError`. Nativní Swift kód ani `src/`/`frontend/src/audio.ts`/`frontend/src/codec-worker.ts`
+  nebyly měněny.
+- `frontend/src/sdileni/Sdileni.tsx`: ověřeno čtením (`ř. 51–63`), že při
+  `mobile || !navigator.mediaDevices?.getDisplayMedia` nezobrazuje tlačítko
+  zahájení sdílení (vrací `share-desktop-hint`); další guard nebyl potřeba.
+- `npm run build` (`tsc --noEmit` + `vite build --config frontend/vite.config.ts`)
+  — **PASS**, exit **0**, 70 modulů, build 189 ms.
+- `xcrun swiftc -module-cache-path /tmp/mluvka-swift-cache ios/App/App/MluvkaNative/VoicePipeline.swift ios/Tests/VoicePipelineTests.swift -o /tmp/mluvka-voice-tests && /tmp/mluvka-voice-tests`
+  — **PASS**, exit **0**: `VoicePipeline: PASS (framing, RMS/gain, pending/fades, mute, PTT, VAD history/hangover, deafen, sequence/wrap, packet, jitter, capture budget)`.
+- `xcodebuild`, `cap sync ios` a spuštění na simulátoru v tomto kroku nebyly
+  spouštěny (spouští orchestrátor mimo sandbox).

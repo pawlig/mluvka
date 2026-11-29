@@ -69,16 +69,33 @@ export class NativeSocket {
   }
 }
 
+const isPermissionDenied = (error: unknown) => {
+  const message =
+    typeof error === "string"
+      ? error
+      : error instanceof Error
+        ? error.message
+        : typeof error === "object" && error !== null && "message" in error
+          ? String((error as { message: unknown }).message)
+          : "";
+  return /mikrofon|microphone|permission|denied|povol|nastaven/i.test(message);
+};
+
 export class NativeAudioEngine {
   context?: { state: "running" };
   // App při odpojení volitelně flushuje worklet pouze na webové cestě.
   node?: AudioWorkletNode;
   ready = false;
+  inputUnavailable = false;
   onBlocked: AudioEngine["onBlocked"] = () => {};
+  onInputUnavailable: AudioEngine["onInputUnavailable"] = () => {};
+  onOutputBlocked: AudioEngine["onOutputBlocked"] = () => {};
+  onPermissionHelp: AudioEngine["onPermissionHelp"] = () => {};
   onCodecFailure: AudioEngine["onCodecFailure"] = () => {};
   private listener?: PluginListenerHandle;
   private audioErrorListener?: PluginListenerHandle;
   private held = false;
+  private callActive = false;
   private operations: Promise<unknown> = Promise.resolve();
   constructor(public settings: Settings, public onLevel: AudioEngine["onLevel"], _onFrame: AudioEngine["onFrame"]) {
     window.__mluvkaStats = {
@@ -94,6 +111,22 @@ export class NativeAudioEngine {
     this.operations = next.catch(() => {});
     return next;
   }
+  private setInputUnavailable(unavailable: boolean) {
+    if (this.inputUnavailable === unavailable) return;
+    this.inputUnavailable = unavailable;
+    this.onInputUnavailable(unavailable);
+  }
+  setCallActive(active: boolean) {
+    if (active) {
+      if (this.callActive) return;
+      this.callActive = true;
+      if (!this.context) void this.start().catch(() => {});
+      return;
+    }
+    if (!this.callActive && !this.context) return;
+    this.callActive = false;
+    void this.close().catch(() => {});
+  }
   start() {
     return this.enqueue(async () => {
       if (this.context) return;
@@ -101,17 +134,44 @@ export class NativeAudioEngine {
         window.__mluvkaStats.micRms = rms;
         this.onLevel(rms, talking);
       });
-      if (!this.audioErrorListener) this.audioErrorListener = await MluvkaNative.addListener("audioError", () => {
+      if (!this.audioErrorListener) this.audioErrorListener = await MluvkaNative.addListener("audioError", (event) => {
         this.context = undefined;
         this.onBlocked(true);
+        if (isPermissionDenied(event?.message)) {
+          this.setInputUnavailable(true);
+          this.onPermissionHelp();
+        }
       });
       await MluvkaNative.audioUpdate(this.settings);
-      await MluvkaNative.audioStart();
+      try {
+        await MluvkaNative.audioStart();
+      } catch (error) {
+        this.context = undefined;
+        if (isPermissionDenied(error)) {
+          this.setInputUnavailable(true);
+          this.onPermissionHelp();
+        }
+        throw error;
+      }
       this.context = { state: "running" };
       this.onBlocked(false);
+      this.setInputUnavailable(false);
     });
   }
-  close() {
+  async resume() {
+    if (!this.callActive || this.context) return;
+    await this.start().catch(() => this.onBlocked(true));
+  }
+  async retryMicrophone() {
+    try {
+      await this.start();
+    } catch {
+      /* Stav inputUnavailable i onPermissionHelp už aktualizoval start(). */
+    }
+  }
+  close(_releaseMicrophone = false) {
+    this.callActive = false;
+    this.setInputUnavailable(false);
     return this.enqueue(async () => {
       this.context = undefined;
       this.ready = false;
@@ -140,5 +200,8 @@ export class NativeAudioEngine {
   async notify(_kind: "zprava" | "poke") {}
   recordSent(_bytes: number) {}
   checkState() {}
-  recover(_forceInput = false) { return this.start().catch(() => this.onBlocked(true)); }
+  recover(_forceInput = false) {
+    if (!this.callActive || this.inputUnavailable) return Promise.resolve();
+    return this.start().catch(() => this.onBlocked(true));
+  }
 }

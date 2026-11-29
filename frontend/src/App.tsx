@@ -1062,6 +1062,10 @@ function AppContent({
     const visible = () => {
       if (document.visibilityState !== "visible") return;
       void audio.recover();
+      if (isNative) {
+        // Textové události nativního socketu WebView převezme až po probuzení.
+        lastMessage.current = Date.now();
+      }
       foregroundGrace.current = Date.now() + 5000;
       setClock(Date.now());
       tryNow();

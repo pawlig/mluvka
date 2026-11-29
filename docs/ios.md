@@ -56,6 +56,9 @@ aktivní během připojeného hovoru, i když je vysílání ztlumené. Odpojen�
 - WebSocket včetně odpovědí na serverové Ping vlastní `URLSessionWebSocketTask`.
   Při výpadku sítě se spojení obnovuje návratem do UI; na pozadí se nové spojení
   samo nezakládá. Příchozí GSM hovor/Siri zvuk přeruší; po skončení se engine obnoví.
+- Při dlouhém zamčení se textové události z pluginu hromadí ve frontě WebView
+  a zpracují se po odemčení. Nativní zvuk a WebSocket mezitím běží samostatně;
+  návrat do popředí živou relaci kvůli starému času poslední zprávy neukončí.
 - Transport je Opus 48 kHz mono / 20 ms. Používá se **Copus** z
   [alta/swift-opus 0.0.2](https://github.com/alta/swift-opus/tree/0.0.2),
   s VOIP, 64/32 kb/s, complexity 10, VBR, FEC, loss 10 %, bez DTX.
